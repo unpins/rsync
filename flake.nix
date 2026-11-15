@@ -89,7 +89,15 @@
       build = pkgs: ((pkgs.pkgsStatic.rsync.override {
         python3 = pkgs.pkgsStatic.buildPackages.python3;
       }).overrideAttrs
-        (_: { doCheck = false; } // runProbeAnswers))
+        (old: {
+          doCheck = pkgs.stdenv.buildPlatform.canExecute pkgs.stdenv.hostPlatform;
+          # On top of nixpkgs' exclusions: three tests chgrp to a group the
+          # build's user namespace does not map, which fails with EINVAL (the
+          # test's own os.chown included).
+          preCheck = (old.preCheck or "") + ''
+            export RSYNC_EXCLUDE="''${RSYNC_EXCLUDE:+$RSYNC_EXCLUDE,}chgrp,daemon-groupmap-wild,ownership-depth"
+          '';
+        } // runProbeAnswers))
         .overrideAttrs dropRsyncSslMan;
       # The cosmo build's man output happens not to carry the page today (only
       # `rsync.1` and `rsyncd.conf.5` reach the .exe), but the prune goes on
