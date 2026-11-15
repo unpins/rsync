@@ -8,12 +8,11 @@
 
   inputs.unpins-lib.url = "github:unpins/nix-lib";
 
-  # Native Linux/macOS comes from pkgsStatic.rsync. The only native override is
-  # dropping `doCheck`: the upstream test suite has two cases that can't pass in
-  # the Nix build sandbox — `chgrp` (the sandbox uid can't change a file's
-  # group) and `itemize` (its expected diff assumes a non-sandbox environment).
-  # Both are environmental, not real regressions, so we skip the suite rather
-  # than carve out individual tests.
+  # Native Linux/macOS comes from pkgsStatic.rsync with three overrides: the
+  # build machine's python3 for the test scripts' shebangs, the answers to four
+  # run-time configure probes (runProbeAnswers), and no rsync-ssl man page
+  # (dropRsyncSslMan). The upstream test suite runs where the build can execute
+  # the target.
   #
   # Windows goes through Cosmopolitan (not mingw — rsync forks the
   # sender/receiver/generator and execs the remote shell, which msvcrt can't
@@ -43,9 +42,7 @@
       # on a dangling one, so probing with it mis-answers darwin `no`.
       #
       # Left alone though cross-defeated the same way: HAVE_C99_VSNPRINTF (the
-      # "no" branch uses rsync's own lib/snprintf.c -- correct, just not libc's)
-      # and MKNOD_CREATES_FIFOS/SOCKETS (its "no" branch uses mkfifo()/socket()
-      # instead of mknod(), the more portable route, not a weaker one).
+      # "no" branch uses rsync's own lib/snprintf.c -- correct, just not libc's).
       runProbeAnswers = {
         rsync_cv_can_hardlink_symlink = "yes";
         rsync_cv_can_hardlink_special = "yes";
@@ -59,8 +56,7 @@
       # whole `man` output, so `unpin man rsync-ssl` answered for a command the
       # user has no way to run. Drop the page. (`rsyncd.conf.5` stays — it
       # documents the config file `rsync --daemon` reads, and the daemon is
-      # right here.) The page installs uncompressed; the glob covers the case
-      # where nixpkgs' fixup has already gzipped it.
+      # right here.)
       dropRsyncSslMan = old: {
         postInstall = (old.postInstall or "") + ''
           rm -f $out/share/man/man1/rsync-ssl.1*
@@ -84,8 +80,8 @@
       # build runs on the target, yet it names the HOST python: here that is
       # a whole static CPython (sqlite, gdbm, readline, …) built with the
       # engine, and on darwin and cosmo one nixpkgs refuses to evaluate, so
-      # the build failed before it started. The tests are off (doCheck below);
-      # the build machine's python is the right one for a shebang anyway.
+      # the build failed before it started. The build machine's python is the
+      # right one for a shebang anyway: the tests run there.
       build = pkgs: ((pkgs.pkgsStatic.rsync.override {
         python3 = pkgs.pkgsStatic.buildPackages.python3;
       }).overrideAttrs

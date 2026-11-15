@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- rsync's test suite now runs on every native build (227 tests), so a
+  regression fails the build instead of shipping.
+
 ## [3.5.0-1] - 2026-09-26
 
 - Updated to rsync 3.5.0.
