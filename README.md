@@ -48,9 +48,8 @@ The [Releases](https://github.com/unpins/rsync/releases) page has standalone bin
 
 ## Build notes
 
-- **Windows** uses [Cosmopolitan](https://justine.lol/cosmopolitan/), not mingw: rsync runs its sender, receiver and generator as separate `fork`ed processes and `exec`s the remote shell — primitives mingw's msvcrt lacks.
 - `rsync --version` lists the same capabilities a distribution build does on Linux and macOS (socketpairs, hardlink-specials, hardlink-symlinks), and `-H` preserves hard-linked symlinks and hard-linked FIFOs instead of copying them.
-- **Windows** lacks four of them: hardlink-specials (Cosmopolitan has no FIFOs or device nodes to link), ACLs (`-A`), extended attributes (`-X`) and `--preallocate`, which Cosmopolitan does not provide.
+- **Windows** lacks four of them: hardlink-specials (there are no FIFOs or device nodes to link), ACLs (`-A`), extended attributes (`-X`) and `--preallocate`.
 - One upstream optimization is off: the SIMD rolling checksum on Linux x86_64, which needs `ifunc`, and musl doesn't have it. Upstream only offers it on x86_64 Linux anyway.
 - **Not included:** `rsync-ssl`, a `/bin/sh` script that runs an external `openssl` or `stunnel`.
 - **Tests:** rsync's test suite runs on native builds (0 failures under static-musl) and is skipped on cross targets the build host can't execute. Besides the tests nixpkgs leaves out, three that change a file's group to one the build sandbox does not map are left out.
