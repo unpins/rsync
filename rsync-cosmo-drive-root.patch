@@ -1,0 +1,116 @@
+diff -ru a/flist.c b/flist.c
+--- a/flist.c	2026-12-03 14:56:18.708631341 -0300
++++ b/flist.c	2026-12-03 14:56:49.203477068 -0300
+@@ -21,6 +21,9 @@
+  */
+ 
+ #include "rsync.h"
++#ifdef __COSMOPOLITAN__
++#include <cosmo.h>
++#endif
+ #include "ifuncs.h"
+ #include "rounding.h"
+ #include "inums.h"
+@@ -2309,9 +2312,18 @@
+ 		/* An absolute scan path (an absolute --relative / --files-from name, or a
+ 		 * "/" transfer root): anchor at "/" -- operator-named, trusted. */
+ 		const char *relp = fbuf;
++		char root[3] = "/";
++#ifdef __COSMOPOLITAN__
++		/* On Windows "/" holds no drive: anchor at the "/C" one instead. */
++		if (IsWindows() && isalpha((unsigned char)fbuf[1])
++		 && (fbuf[2] == '/' || fbuf[2] == '\0')) {
++			root[1] = fbuf[1];
++			relp += 2;
++		}
++#endif
+ 		while (*relp == '/')
+ 			relp++;
+-		dfd = secure_relative_open("/", relp, dir_flags, 0);
++		dfd = secure_relative_open(root, relp, dir_flags, 0);
+ 	} else {
+ 		/* Non-daemon (or chrooted) sender: confine beneath the cwd the sender
+ 		 * chdir'd into (the transfer root). */
+diff -ru a/syscall.c b/syscall.c
+--- a/syscall.c	2026-12-03 14:56:18.700631643 -0300
++++ b/syscall.c	2026-12-03 14:56:39.091859856 -0300
+@@ -363,13 +363,41 @@
+ 	return share_end ? (size_t)(share_end - path) : strlen(path);
+ }
+ 
+-#if defined __CYGWIN__ && defined AT_FDCWD && defined O_NOFOLLOW && defined O_DIRECTORY
++#if defined __CYGWIN__ || defined __COSMOPOLITAN__
++#define ONA_PREFIX_ROOT 1
++#endif
++
++#ifdef __COSMOPOLITAN__
++#include <cosmo.h>
++#endif
++
++#ifdef ONA_PREFIX_ROOT
++/* Length of the root an absolute path must be pinned at instead of "/".
++ * Cosmopolitan on Windows also spells drive C: as "/C"; "/" holds no drive. */
++static size_t abs_root_len(const char *path)
++{
++	size_t n;
++#ifdef __COSMOPOLITAN__
++	if (!IsWindows())
++		return 0;
++#endif
++	if ((n = unc_root_len(path)) != 0)
++		return n;
++#ifdef __COSMOPOLITAN__
++	if (isalpha((unsigned char)path[1]) && (path[2] == '/' || path[2] == '\0'))
++		return 2;
++#endif
++	return 0;
++}
++#endif
++
++#if defined ONA_PREFIX_ROOT && defined AT_FDCWD && defined O_NOFOLLOW && defined O_DIRECTORY
+ /* Pin an absolute path's root and remove it from remaining.  Cygwin's UNC
+  * namespace has a //server/share root which must not be collapsed into /. */
+ static int ona_open_absolute_root(char *remaining, char *abspath, size_t abspath_cap,
+ 				  int dir_traverse_flags)
+ {
+-	size_t root_len = unc_root_len(remaining);
++	size_t root_len = abs_root_len(remaining);
+ 	int dfd;
+ 
+ 	if (root_len) {
+@@ -486,7 +514,7 @@
+ 
+ 	/* Absolute path: pin "/" as the starting dfd. */
+ 	if (remaining[0] == '/') {
+-#ifdef __CYGWIN__
++#ifdef ONA_PREFIX_ROOT
+ 		dfd = ona_open_absolute_root(remaining, abspath, sizeof abspath,
+ 					     dir_traverse_flags);
+ #else
+@@ -495,7 +523,7 @@
+ 		if (dfd < 0)
+ 			return -1;
+ 		dfd_owns = 1;
+-#ifndef __CYGWIN__
++#ifndef ONA_PREFIX_ROOT
+ 		abspath[0] = '\0';			/* now resolving from "/" */
+ 		char *p = remaining;
+ 		while (*p == '/') p++;
+@@ -628,7 +656,7 @@
+ 
+ 			if (target[0] == '/') {
+ 				if (dfd_owns) close(dfd);
+-#ifdef __CYGWIN__
++#ifdef ONA_PREFIX_ROOT
+ 				strlcpy(remaining, rebuilt, sizeof remaining);
+ 				dfd = ona_open_absolute_root(remaining, abspath, sizeof abspath,
+ 							     dir_traverse_flags);
+@@ -641,7 +669,7 @@
+ 					goto out;
+ 				}
+ 				dfd_owns = 1;
+-#ifndef __CYGWIN__
++#ifndef ONA_PREFIX_ROOT
+ 				abspath[0] = '\0';	/* followed an absolute target: restart from "/" */
+ 				/* "self" resolves to "<pid>", still inside the pin;
+ 				 * the magic link itself lands elsewhere and ends the

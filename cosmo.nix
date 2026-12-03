@@ -62,6 +62,11 @@ in
   # probe rejects is the one thing rsync fixes for itself.
   rsync_cv_HAVE_SECURE_MKSTEMP = "yes";
 
+  # rsync 3.5 resolves the destination component by component from "/", which
+  # on Windows holds no drive; anchor at the "/C" one, as upstream does for
+  # Cygwin's //server/share.
+  patches = (oa.patches or [ ]) ++ [ ./rsync-cosmo-drive-root.patch ];
+
   # libidn2's Libs.private, as in the native build (flake.nix); here its
   # libunistring is not propagated and links libiconv.
   buildInputs = (oa.buildInputs or [ ]) ++ [ cosmoPkgs.libunistring ];
