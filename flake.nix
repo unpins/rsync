@@ -41,9 +41,11 @@
       # darwin the two disagree -- plain `link()` follows the symlink and fails
       # on a dangling one, so probing with it mis-answers darwin `no`.
       #
-      # Left alone though cross-defeated the same way: HAVE_C99_VSNPRINTF (the
-      # "no" branch uses rsync's own lib/snprintf.c -- correct, just not libc's).
+      # Also HAVE_C99_VSNPRINTF (musl and darwin both are): the "no" branch
+      # renames snprintf to rsync's lib/snprintf.c, which 3.5's t_acl does not
+      # link.
       runProbeAnswers = {
+        rsync_cv_HAVE_C99_VSNPRINTF = "yes";
         rsync_cv_can_hardlink_symlink = "yes";
         rsync_cv_can_hardlink_special = "yes";
         rsync_cv_HAVE_SOCKETPAIR = "yes";
@@ -87,11 +89,16 @@
       }).overrideAttrs
         (old: {
           doCheck = pkgs.stdenv.buildPlatform.canExecute pkgs.stdenv.hostPlatform;
+          # rsync 3.5 links libidn2 by bare -lidn2; the static archive needs
+          # its Libs.private too.
+          LIBS = "-lunistring";
           # On top of nixpkgs' exclusions: three tests chgrp to a group the
           # build's user namespace does not map, which fails with EINVAL (the
-          # test's own os.chown included).
+          # test's own os.chown included); hardlinks-emlink-recovery injects
+          # EMLINK by LD_PRELOAD, which a static binary never loads;
+          # output-control-chars runs `locale -a`, absent from the sandbox.
           preCheck = (old.preCheck or "") + ''
-            export RSYNC_EXCLUDE="''${RSYNC_EXCLUDE:+$RSYNC_EXCLUDE,}chgrp,daemon-groupmap-wild,ownership-depth"
+            export RSYNC_EXCLUDE="''${RSYNC_EXCLUDE:+$RSYNC_EXCLUDE,}chgrp,daemon-groupmap-wild,ownership-depth,hardlinks-emlink-recovery,output-control-chars"
           '';
         } // runProbeAnswers))
         .overrideAttrs dropRsyncSslMan;

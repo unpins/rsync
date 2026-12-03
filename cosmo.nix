@@ -23,6 +23,11 @@ let
   # is that the artifact stops carrying a store path).
   cosmoPkgs = (unpins-lib.lib.cosmoStaticCross pkgs).extend (final: prev: {
     openssl = prev.openssl.overrideAttrs (unpins-lib.lib.retargetOpenssl "/etc/ssl");
+    # libidn2's libunistring: gnulib's getlocalename_l-unsafe.c has no cosmo
+    # branch and stops at its #error (the same fix as coreutils').
+    libunistring = prev.libunistring.overrideAttrs (o: {
+      patches = (o.patches or [ ]) ++ [ ./libunistring-cosmo.patch ];
+    });
   });
 in
 # python3: see the note on `build` in flake.nix.
@@ -56,4 +61,9 @@ in
   # fchmod()s to the mode it wants immediately after, so the one thing the
   # probe rejects is the one thing rsync fixes for itself.
   rsync_cv_HAVE_SECURE_MKSTEMP = "yes";
+
+  # libidn2's Libs.private, as in the native build (flake.nix); here its
+  # libunistring is not propagated and links libiconv.
+  buildInputs = (oa.buildInputs or [ ]) ++ [ cosmoPkgs.libunistring ];
+  LIBS = "-lunistring -liconv";
 })
